@@ -25,7 +25,7 @@ def _get_cache_dir() -> Path:
 from .config import Config
 
 plugin_config = get_plugin_config(Config)
-osugreek = on_command("osugreek", aliases={"希腊字母"}, priority=5, block=False)
+osugreek = on_command("osugreek", aliases={"希腊字母生成"}, priority=5, block=False)
 
 # 希腊字母图片目录
 GREEK_IMAGE_DIR = Path(__file__).parent / "images"
@@ -203,10 +203,10 @@ async def handle_osugreek(bot: Bot, event: MessageEvent):
     
     if greek_name == "help" or not greek_name:
         help_text = "用法：/osugreek <希腊字母名称> [色散强度] [故障强度] 或 /希腊字母 <希腊字母名称> [色散强度] [故障强度]\n参数说明: \n-色散强度: 将图片RGB分离。范围[1,20], 不填则默认4。\n-故障强度: 将图片应用故障效果。强度决定故障效果的程度。范围[0,5], 不填则默认0。"
-        await bot.send(event, help_text)
+        #await bot.send(event, help_text)
         available = [f.stem for f in GREEK_IMAGE_DIR.glob("*.png")]
         available.sort()
-        await bot.send(event, f"可用的希腊字母名称有: {', '.join(available)}")
+        #await bot.send(event, f"可用的希腊字母名称有: {', '.join(available)}")
         return
     image_msg = None
     for seg in event.message:
@@ -250,7 +250,7 @@ async def handle_osugreek(bot: Bot, event: MessageEvent):
         if not greek_img_path.exists():
             available = [f.stem for f in GREEK_IMAGE_DIR.glob("*.png")]
             available.sort()
-            await bot.send(event, f"未找到 {greek_name}.png\n可用的有: {', '.join(available)}")
+            #await bot.send(event, f"未找到 {greek_name}.png\n可用的有: {', '.join(available)}")
             return
         
         greek_img = Image.open(greek_img_path).convert("RGBA")
@@ -264,7 +264,7 @@ async def handle_osugreek(bot: Bot, event: MessageEvent):
         combined.paste(greek_img, (x, y), greek_img)
         temp_filename = generate_temp_filename()
         temp_output_path = _get_cache_dir() / temp_filename
-        combined.save(temp_output_path, format="PNG")
+        combined.save(temp_output_path, format="PNG"          )
         await bot.send(event, MessageSegment.image(f"file:///{temp_output_path.absolute()}"))
     except Exception as e:
         await bot.send(event, f"图片处理失败: {str(e)}")
