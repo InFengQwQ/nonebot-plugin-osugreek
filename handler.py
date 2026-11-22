@@ -1,8 +1,9 @@
-from nonebot import get_plugin_config, require, on_command
+from nonebot import get_plugin_config, logger, require, on_command
 from nonebot.adapters.onebot.v11 import Bot, MessageEvent, MessageSegment
 from PIL import Image, ImageChops, ImageFilter
 import aiohttp
 import asyncio
+import shutil
 import time
 import random
 from io import BytesIO
@@ -30,6 +31,55 @@ osugreek = on_command("osugreek", aliases={"希腊字母生成"}, priority=5, bl
 # 希腊字母图片目录
 GREEK_IMAGE_DIR = Path(__file__).parent / "images"
 GREEK_IMAGE_DIR.mkdir(exist_ok=True)
+
+
+async def _download_image_bytes(url: str) -> bytes:
+    """Download QQ media through the configured proxy with a curl fallback."""
+    if not url:
+        raise ValueError("图片 URL 为空")
+
+    try:
+        timeout = aiohttp.ClientTimeout(total=30)
+        async with aiohttp.ClientSession(
+            trust_env=True, timeout=timeout
+        ) as session:
+            async with session.get(url) as resp:
+                if resp.status != 200:
+                    raise RuntimeError(f"HTTP {resp.status}")
+                return await resp.read()
+    except Exception as aio_error:
+        logger.warning(
+            f"[osugreek] aiohttp 图片下载失败，尝试 curl 兜底: "
+            f"{type(aio_error).__name__}: {aio_error}"
+        )
+
+    curl = shutil.which("curl.exe") or shutil.which("curl")
+    if not curl:
+        raise RuntimeError("系统中未找到 curl")
+
+    process = await asyncio.create_subprocess_exec(
+        curl,
+        "--fail",
+        "--location",
+        "--silent",
+        "--show-error",
+        "--insecure",
+        "--ssl-no-revoke",
+        "--connect-timeout",
+        "15",
+        "--max-time",
+        "60",
+        url,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    content, stderr = await process.communicate()
+    if process.returncode != 0:
+        detail = stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(detail or f"curl 退出码 {process.returncode}")
+    if not content:
+        raise RuntimeError("curl 返回空图片")
+    return content
 
 
 def add_chromatic_aberration(image: Image.Image, intensity: int = None) -> Image.Image:
@@ -222,14 +272,11 @@ async def handle_osugreek(bot: Bot, event: MessageEvent):
         await bot.send(event, "请发送一张图片或回复一张图片")
         return
     try:
-        async with aiohttp.ClientSession() as session:
-            async with session.get(image_msg.data["url"]) as resp:
-                if resp.status != 200:
-                    await bot.send(event, "图片下载失败")
-                    return
-                img_data = await resp.read()
+        image_url = image_msg.data.get("url") or image_msg.data.get("file", "")
+        img_data = await _download_image_bytes(str(image_url))
     except Exception as e:
-        await bot.send(event, f"图片下载失败: {e}")
+        logger.exception(f"[osugreek] 图片下载失败: {type(e).__name__}: {e}")
+        await bot.send(event, "图片下载失败: 请反馈bot主人")
         return
     temp_output_path = None
     try:
